@@ -110,6 +110,12 @@ coordinates (they map 1:1 to the output, unlike host screen-automation tools).
 
 - **One sandbox at a time** (fixed state dir `$XDG_RUNTIME_DIR/hgui`). `start`
   tears down any previous instance first.
+- **`stop` ends the app too.** Sway starts the app in its own session, so it
+  would outlive sway. The template records the app's PID in `app.pid`, and
+  `stop` sends SIGTERM to that process group, which also covers anything the
+  app spawned. It first checks that the process still carries this sandbox's
+  `SWAYSOCK`, so a stale or reused PID is left alone. An app that ignores
+  SIGTERM keeps running.
 - **No hot-reload.** Most toolkits don't reload binaries — rebuild the app, then
   `hgui stop && hgui start ...` to pick up changes.
 - **Keyboard focus:** a freshly launched app usually has no focused widget. Use
@@ -125,7 +131,7 @@ coordinates (they map 1:1 to the output, unlike host screen-automation tools).
 - **Coordinates must match the resolution** you started with (the pointer's
   absolute-motion extents are set from `-r`).
 - Logs live in `$XDG_RUNTIME_DIR/hgui/{sway,vp,kbd}.log`; `hgui status` shows the
-  live `WAYLAND_DISPLAY`, seat capabilities, and pids.
+  live `WAYLAND_DISPLAY`, seat capabilities, and pids, the app's included.
 
 ---
 

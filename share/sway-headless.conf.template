@@ -1,8 +1,11 @@
 # Generated per-run by `hgui start` — do not edit copies in the runtime dir.
-# Placeholders @RES@, @ENVFILE@, @APP@ are substituted by hgui.
+# Placeholders @RES@, @ENVFILE@, @PIDFILE@, @APP@ are substituted by hgui.
 output HEADLESS-1 resolution @RES@ position 0 0
 default_border none
 default_floating_border none
 focus_follows_mouse no
-# Record sway's socket details for hgui, then run the app under test fullscreen.
-exec sh -c 'echo "$WAYLAND_DISPLAY|$SWAYSOCK" > "@ENVFILE@"; exec @APP@'
+# Record the app's PID (the shell's $$ survives the exec) and sway's socket
+# details for hgui, then run the app under test fullscreen. The PID goes first
+# because hgui treats the env file as the ready signal. Sway reads $$ as an
+# escaped $, so $$$$ is what reaches sh as $$.
+exec sh -c 'echo $$$$ > "@PIDFILE@"; echo "$WAYLAND_DISPLAY|$SWAYSOCK" > "@ENVFILE@"; exec @APP@'

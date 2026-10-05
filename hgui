@@ -57,7 +57,8 @@ cmd_start() {
   local w="${res%x*}" h="${res#*x}"
   echo "$w $h" > "$STATE/meta"
 
-  sed -e "s|@RES@|$res|" -e "s|@ENVFILE@|$STATE/env|" -e "s|@APP@|$*|" \
+  sed -e "s|@RES@|$res|" -e "s|@ENVFILE@|$STATE/env|" \
+      -e "s|@PIDFILE@|$STATE/app.pid|" -e "s|@APP@|$*|" \
       "$TEMPLATE" > "$STATE/sway.conf"
 
   WLR_BACKENDS=headless WLR_HEADLESS_OUTPUTS=1 \
@@ -86,6 +87,15 @@ seat_caps() {
   swaymsg -t get_seats 2>/dev/null \
     | python3 -c "import json,sys;print(json.load(sys.stdin)[0]['capabilities'])" 2>/dev/null \
     || echo "?"
+}
+
+# Print the app's PID only while that process still belongs to this sandbox
+# (its environment carries this sway's SWAYSOCK), so a stale or reused PID is
+# never signalled.
+app_pid() {
+  local pid sock
+  read -r pid < "$STATE/app.pid" && IFS='|' read -r _ sock < "$STATE/env" || return 1
+  [[ $pid =~ ^[0-9]+$ ]] && grep -qzxF "SWAYSOCK=$sock" "/proc/$pid/environ" && echo "$pid"
 }
 
 cmd_shot()  { load_env; [ $# -ge 1 ] || die "usage: hgui shot <file.png>"; grim "$1"; echo "hgui: wrote $1"; }
@@ -134,10 +144,14 @@ cmd_status() {
   echo "resolution=$(cat "$STATE/meta" 2>/dev/null)"
   echo "seat-caps=$(seat_caps) (3=pointer+keyboard, 2=keyboard only, 0=none)"
   pgrep -af "sway -c $STATE/sway.conf|$VP_BIN $STATE/fifo|wtype -s 999999999" | grep -v pgrep || true
+  local pid; pid=$(app_pid 2>/dev/null) && ps -o pid=,args= -p "$pid" || true
 }
 
 cmd_stop() {
-  local quiet="${1:-}"
+  local quiet="${1:-}" pid
+  # sway setsids exec children, so the app leads its own process group and
+  # outlives sway. Signal the group first, which also ends anything it spawned.
+  if pid=$(app_pid 2>/dev/null); then kill -- "-$pid" 2>/dev/null || true; fi
   pkill -f "sway -c $STATE/sway.conf" 2>/dev/null || true
   pkill -f "$VP_BIN $STATE/fifo" 2>/dev/null || true
   pkill -f "wtype -s 999999999" 2>/dev/null || true
